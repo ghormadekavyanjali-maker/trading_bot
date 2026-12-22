@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SYN-X · Limit Order Book &amp; AI Trading Bot Terminal</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="terminal-shell">
+    <!-- ==================== TOP BAR ==================== -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+              <rect x="1.5" y="7" width="3" height="7.5" rx="0.8" fill="#00d084"/>
+              <rect x="6.5" y="2.5" width="3" height="12" rx="0.8" fill="#4cc9f0"/>
+              <rect x="11.5" y="5" width="3" height="9.5" rx="0.8" fill="#ff4d6d"/>
+            </svg>
+          </span>
+          <div class="brand-text">
+            <span class="ticker-name">SYN-X</span>
+            <span class="ticker-sub">Order Book</span>
+          </div>
+          <span class="mode-badge" id="modeBadge" title="Toggle between pre-computed out-of-sample replay and live in-browser matching engine">
+            <span class="pulse-dot"></span>
+            <span id="modeBadgeText">REPLAY · OOS</span>
+          </span>
+        </div>
+
+        <div class="kpi-strip">
+          <div class="kpi-item">
+            <span class="kpi-label">MID PRICE</span>
+            <span class="kpi-value mono price-main" id="topMidPrice">--.--</span>
+            <span class="kpi-sub mono" id="topMidDelta">+0.00%</span>
+          </div>
+          <div class="kpi-divider"></div>
+          <div class="kpi-item">
+            <span class="kpi-label">SPREAD</span>
+            <span class="kpi-value mono" id="topSpread">--.--</span>
+            <span class="kpi-sub mono muted" id="topSpreadBps">-- bps</span>
+          </div>
+          <div class="kpi-divider"></div>
+          <div class="kpi-item">
+            <span class="kpi-label">TICK</span>
+            <span class="kpi-value mono" id="topTick">0</span>
+            <span class="kpi-sub mono muted" id="topTickTotal">/ 0</span>
+          </div>
+          <div class="kpi-divider hide-md"></div>
+          <div class="kpi-item hide-md">
+            <span class="kpi-label">REGIME</span>
+            <span class="regime-pill" id="topRegime">Neutral</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="topbar-right">
+        <div class="control-group" role="group" aria-label="Playback controls">
+          <button class="btn-icon primary" id="btnPlayPause" title="Play / Pause (Space)" aria-label="Play or Pause">
+            <svg id="iconPlay" width="13" height="13" viewBox="0 0 14 14" fill="currentColor">
+              <path d="M3 2.2v9.6a.6.6 0 0 0 .92.5l7.5-4.8a.6.6 0 0 0 0-1L3.92 1.7A.6.6 0 0 0 3 2.2Z"/>
+            </svg>
+            <svg id="iconPause" width="13" height="13" viewBox="0 0 14 14" fill="currentColor" hidden>
+              <rect x="2.8" y="2" width="3" height="10" rx="0.8"/>
+              <rect x="8.2" y="2" width="3" height="10" rx="0.8"/>
+            </svg>
+            <span id="playPauseLabel">Play</span>
+          </button>
+          <button class="btn-icon" id="btnStep" title="Step 1 tick (Right Arrow)" aria-label="Step one tick">
+            <svg width="13" height="13" viewBox="0 0 14 14" fill="currentColor">
+              <path d="M2.5 2.4v9.2a.5.5 0 0 0 .78.42L9.6 7.42a.5.5 0 0 0 0-.84L3.28 1.98a.5.5 0 0 0-.78.42Z"/>
+              <rect x="10.4" y="2" width="1.8" height="10" rx="0.6"/>
+            </svg>
+          </button>
+          <button class="btn-icon" id="btnReset" title="Reset playback" aria-label="Reset">
+            <svg width="13" height="13" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
+              <path d="M2.6 7a4.6 4.6 0 1 0 1.4-3.3L2.2 5.4"/>
+              <path d="M2.2 2.4v3h3"/>
+            </svg>
+          </button>
+        </div>
+
+        <div class="segmented speed-seg" role="group" aria-label="Simulation speed">
+          <button class="seg-btn" data-speed="1">1x</button>
+          <button class="seg-btn active" data-speed="5">5x</button>
+          <button class="seg-btn" data-speed="20">20x</button>
+        </div>
+
+        <div class="segmented bot-seg" role="group" aria-label="AI Bot Model Toggle">
+          <button class="seg-btn" data-bot="off">Off</button>
+          <button class="seg-btn active" data-bot="logreg">LogReg</button>
+          <button class="seg-btn" data-bot="mlp">Neural Net</button>
+        </div>
+      </div>
+    </header>
+
+    <!-- ==================== MAIN 3-COLUMN WORKSPACE ==================== -->
+    <main class="workspace">
+      <!-- LEFT PANEL: ORDER BOOK LADDER -->
+      <section class="panel orderbook-panel" aria-label="Limit Order Book">
+        <div class="panel-header">
+          <h2 class="panel-title">Order Book</h2>
+          <div class="panel-actions">
+            <span class="mini-tag mono" id="bookDepthTag">TOP 10</span>
+            <button class="mini-btn" id="btnLiveToggle" title="Switch to Live In-Browser Order Book Simulation">Go Live</button>
+          </div>
+        </div>
+
+        <div class="ob-cols mono">
+          <span>PRICE</span>
+          <span class="right">SIZE</span>
+          <span class="right">TOTAL</span>
+        </div>
+
+        <div class="ob-side ob-asks" id="obAsks"></div>
+
+        <div class="ob-spread-bar">
+          <div class="spread-row">
+            <span class="spread-mid mono" id="obSpreadMid">--.--</span>
+            <span class="spread-val mono" id="obSpreadVal">Spread --.--</span>
+          </div>
+          <div class="imbalance-track" title="Top-5 Order Book Imbalance (Bids vs Asks)">
+            <div class="imbalance-bid" id="obImbBid" style="width: 50%"></div>
+            <div class="imbalance-ask" id="obImbAsk" style="width: 50%"></div>
+          </div>
+          <div class="imbalance-labels mono">
+            <span class="bid-text" id="obBidPct">50.0% B</span>
+            <span class="muted" id="obImbRatio">OBI 0.00</span>
+            <span class="ask-text" id="obAskPct">50.0% A</span>
+          </div>
+        </div>
+
+        <div class="ob-side ob-bids" id="obBids"></div>
+
+        <div class="ob-footer">
+          <span class="muted">Click any row to fill order ticket</span>
+          <span class="mono muted" id="obBookStats">0 lvls</span>
+        </div>
+      </section>
+
+      <!-- CENTER COLUMN: CHARTS -->
+      <section class="center-col">
+        <!-- Center Top: Candlestick Chart -->
+        <div class="panel chart-panel chart-top">
+          <div class="panel-header">
+            <div class="chart-title-group">
+              <h2 class="panel-title">SYN-X / USD</h2>
+              <span class="mini-tag mono" id="candleTfTag">15-TICK</span>
+              <div class="chart-legend">
+                <span class="legend-item"><i class="dot dot-fv"></i>Fair Value</span>
+                <span class="legend-item"><i class="dot dot-sma"></i>SMA 30</span>
+                <span class="legend-item"><i class="tri tri-buy"></i>Bot Buy</span>
+                <span class="legend-item"><i class="tri tri-sell"></i>Bot Sell</span>
+              </div>
+            </div>
+            <div class="chart-ohlc mono" id="candleOhlc">
+              O <span>--</span> H <span>--</span> L <span>--</span> C <span>--</span>
+            </div>
+          </div>
+          <div class="canvas-wrap" id="candleWrap">
+            <canvas id="candleCanvas"></canvas>
+            <div class="chart-tooltip mono" id="candleTooltip" hidden></div>
+          </div>
+          <div class="scrubber-row">
+            <input
+              type="range"
+              id="replayScrubber"
+              class="scrubber"
+              min="0"
+              max="100"
+              value="0"
+              aria-label="Replay timeline scrubber"
+            />
+            <span class="mono scrubber-label" id="scrubberPct">0%</span>
+          </div>
+        </div>
+
+        <!-- Center Bottom: Market Depth / Equity & Inventory / Edge vs Fees -->
+        <div class="panel chart-panel chart-bottom">
+          <div class="panel-header">
+            <div class="tab-bar" role="tablist">
+              <button class="tab-btn active" role="tab" data-tab="depth" aria-selected="true">Market Depth</button>
+              <button class="tab-btn" role="tab" data-tab="equity" aria-selected="false">Equity &amp; Inventory</button>
+              <button class="tab-btn" role="tab" data-tab="edge" aria-selected="false">Accuracy vs. PnL</button>
+            </div>
+            <div class="panel-actions mono muted" id="bottomChartMeta">Cumulative Top-10 Liquidity</div>
+          </div>
+
+          <div class="tab-view active" id="tab-depth">
+            <div class="canvas-wrap">
+              <canvas id="depthCanvas"></canvas>
+              <div class="chart-tooltip mono" id="depthTooltip" hidden></div>
+            </div>
+          </div>
+
+          <div class="tab-view" id="tab-equity">
+            <div class="canvas-wrap">
+              <canvas id="equityCanvas"></canvas>
+              <div class="chart-tooltip mono" id="equityTooltip" hidden></div>
+            </div>
+          </div>
+
+          <div class="tab-view" id="tab-edge">
+            <div class="canvas-wrap">
+              <canvas id="edgeCanvas"></canvas>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- RIGHT PANEL: AI SIGNAL, PORTFOLIO, MANUAL ORDER, TAPE -->
+      <aside class="right-col">
+        <!-- 1. AI Signal & Model Comparison Card -->
+        <section class="panel card-panel">
+          <div class="panel-header">
+            <h2 class="panel-title">
+              <span class="ai-dot"></span>AI Signal &amp; Models
+            </h2>
+            <span class="signal-badge hold mono" id="signalBadge">HOLD</span>
+          </div>
+
+          <div class="prob-block">
+            <div class="prob-header mono">
+              <span class="bid-text">P(UP) <strong id="probUpText">50.0%</strong></span>
+              <span class="muted">k=10 ticks</span>
+              <span class="ask-text">P(DN) <strong id="probDownText">50.0%</strong></span>
+            </div>
+            <div class="prob-bar">
+              <div class="prob-fill-up" id="probFillUp" style="width: 50%"></div>
+              <div class="prob-threshold-low" id="probThLow" title="Sell threshold"></div>
+              <div class="prob-threshold-high" id="probThHigh" title="Buy threshold"></div>
+            </div>
+          </div>
+
+          <div class="feature-grid mono">
+            <div class="feat-pill">
+              <span class="feat-lbl">SPREAD</span>
+              <span class="feat-val" id="featSpread">$0.02</span>
+            </div>
+            <div class="feat-pill">
+              <span class="feat-lbl">IMBALANCE</span>
+              <span class="feat-val" id="featObi">0.000</span>
+            </div>
+            <div class="feat-pill">
+              <span class="feat-lbl">TRADE FLOW</span>
+              <span class="feat-val" id="featFlow">0.000</span>
+            </div>
+            <div class="feat-pill">
+              <span class="feat-lbl">VOLATILITY</span>
+              <span class="feat-val" id="featVol">0.0 bps</span>
+            </div>
+          </div>
+
+          <div class="model-table-wrap">
+            <table class="model-table mono">
+              <thead>
+                <tr>
+                  <th>Model (OOS)</th>
+                  <th class="right">Acc</th>
+                  <th class="right">AUC</th>
+                  <th class="right">Net PnL</th>
+                </tr>
+              </thead>
+              <tbody id="modelCompareBody">
+                <tr>
+                  <td class="muted">Loading…</td>
+                  <td class="right">--</td>
+                  <td class="right">--</td>
+                  <td class="right">--</td>
+                </tr>
+              </tbody>
+            </table>
+            <div class="honest-note" id="honestNote">
+              Includes spread crossing + 3 bps taker fee per fill.
+            </div>
+          </div>
+        </section>
+
+        <!-- 2. Bot Portfolio Card -->
+        <section class="panel card-panel">
+          <div class="panel-header">
+            <h2 class="panel-title">Bot Portfolio</h2>
+            <span class="mono muted small-cap" id="botTradeCount">0 trades</span>
+          </div>
+
+          <div class="portfolio-grid mono">
+            <div class="port-cell">
+              <span class="port-lbl">NET PNL</span>
+              <span class="port-val big" id="portNetPnl">$0.00</span>
+            </div>
+            <div class="port-cell">
+              <span class="port-lbl">REALIZED</span>
+              <span class="port-val" id="portRealized">$0.00</span>
+            </div>
+            <div class="port-cell">
+              <span class="port-lbl">UNREALIZED</span>
+              <span class="port-val" id="portUnrealized">$0.00</span>
+            </div>
+            <div class="port-cell">
+              <span class="port-lbl">INVENTORY</span>
+              <span class="port-val" id="portInventory">0 sh</span>
+            </div>
+            <div class="port-cell">
+              <span class="port-lbl">WIN RATE</span>
+              <span class="port-val" id="portWinRate">0.0%</span>
+            </div>
+            <div class="port-cell">
+              <span class="port-lbl">MAX DD</span>
+              <span class="port-val ask-text" id="portMaxDD">$0.00</span>
+            </div>
+          </div>
+
+          <div class="cost-strip mono">
+            <span>Gross Mid: <strong id="portGrossMid">$0.00</strong></span>
+            <span>Fees: <strong class="amber-text" id="portFees">$0.00</strong></span>
+            <span>Slip: <strong class="amber-text" id="portSlip">$0.00</strong></span>
+          </div>
+        </section>
+
+        <!-- 3. Manual Order Ticket -->
+        <section class="panel card-panel">
+          <div class="panel-header">
+            <h2 class="panel-title">Manual Order Ticket</h2>
+            <span class="mono muted small-cap" id="userPosTag">You: 0 sh</span>
+          </div>
+
+          <form id="orderForm" class="order-form" autocomplete="off">
+            <div class="side-toggle">
+              <button type="button" class="side-btn buy active" data-side="buy">Buy</button>
+              <button type="button" class="side-btn sell" data-side="sell">Sell</button>
+            </div>
+
+            <div class="type-row">
+              <div class="segmented type-seg">
+                <button type="button" class="seg-btn active" data-otype="limit">Limit</button>
+                <button type="button" class="seg-btn" data-otype="market">Market</button>
+              </div>
+              <div class="qty-chips">
+                <button type="button" class="chip" data-qty="10">10</button>
+                <button type="button" class="chip" data-qty="25">25</button>
+                <button type="button" class="chip" data-qty="50">50</button>
+              </div>
+            </div>
+
+            <div class="input-row">
+              <label class="field">
+                <span>PRICE ($)</span>
+                <input type="number" id="orderPrice" step="0.01" min="0.01" value="100.00" class="mono" />
+              </label>
+              <label class="field">
+                <span>QTY (SH)</span>
+                <input type="number" id="orderQty" step="1" min="1" max="500" value="15" class="mono" />
+              </label>
+            </div>
+
+            <div class="order-preview mono">
+              <span>Est. Notional <strong id="estNotional">$0.00</strong></span>
+              <span>Fee (3 bps) <strong id="estFee">$0.00</strong></span>
+            </div>
+
+            <button type="submit" class="submit-order-btn buy" id="btnSubmitOrder">
+              Place Limit Buy
+            </button>
+          </form>
+        </section>
+
+        <!-- 4. Recent Trades Tape -->
+        <section class="panel tape-panel">
+          <div class="panel-header">
+            <h2 class="panel-title">Recent Trades</h2>
+            <span class="mono muted small-cap">TIME &amp; SALES</span>
+          </div>
+          <div class="tape-cols mono">
+            <span>PRICE</span>
+            <span class="right">SIZE</span>
+            <span class="right">TICK</span>
+            <span class="right">SRC</span>
+          </div>
+          <div class="tape-list mono" id="tradesTape"></div>
+        </section>
+      </aside>
+    </main>
+  </div>
+
+  <!-- Toast feedback for manual order execution -->
+  <div class="toast-stack" id="toastStack" aria-live="polite"></div>
+
+  <!-- Loading overlay -->
+  <div class="loading-overlay" id="loadingOverlay">
+    <div class="loading-box">
+      <div class="spinner"></div>
+      <div class="loading-title">Initializing SYN-X Terminal</div>
+      <div class="loading-sub mono">Loading out-of-sample order book simulation…</div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
